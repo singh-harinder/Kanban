@@ -15,6 +15,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { signInSchema } from "@/types/types";
+import { signIn } from "@/lib/auth-client";
+import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 
 // ─── Validation Schema ────────────────────────────────────────────────────────
 
@@ -28,13 +31,44 @@ export default function SignInPage() {
     defaultValues: { usernameOrEmail: "", password: "" },
   });
 
-  const onSubmit = (values: SignInFormValues) => {
-    console.log(values);
+  const router = useRouter();
+
+  const onSubmit = async (values: SignInFormValues) => {
+    const isEmail = values.usernameOrEmail.includes("@");
+
+    if (isEmail) {
+      const { error } = await signIn.email({
+        email: values.usernameOrEmail,
+        password: values.password,
+      });
+      if (error) {
+        toast.error(
+          error.message || "An unexpected error occurred. Please try again.",
+          { position: "bottom-right" },
+        );
+      } else {
+        toast.success("Signed in successfully!", { position: "bottom-right" });
+        router.push("/dashboard");
+      }
+    } else {
+      const { error } = await signIn.username({
+        username: values.usernameOrEmail,
+        password: values.password,
+      });
+      if (error) {
+        toast.error(
+          error.message || "An unexpected error occurred. Please try again.",
+          { position: "bottom-right" },
+        );
+      } else {
+        toast.success("Signed in successfully!", { position: "bottom-right" });
+        router.push("/dashboard");
+      }
+    }
   };
 
   return (
     <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-[0_8px_16px_rgba(0,0,0,0.12),_0_24px_48px_rgba(0,0,0,0.10)]">
-
       {/* Title */}
       <div className="mb-8 flex flex-col items-center gap-1 text-center">
         <p
@@ -51,7 +85,14 @@ export default function SignInPage() {
         >
           Welcome
         </p>
-        <p style={{ fontSize: "1rem", fontWeight: 400, color: "#64748b", margin: 0 }}>
+        <p
+          style={{
+            fontSize: "1rem",
+            fontWeight: 400,
+            color: "#64748b",
+            margin: 0,
+          }}
+        >
           please sign in to your account
         </p>
       </div>
@@ -78,6 +119,7 @@ export default function SignInPage() {
                     autoComplete="username"
                     className="border-slate-400 focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
                     {...field}
+                    disabled={form.formState.isSubmitting}
                   />
                 </FormControl>
                 <FormMessage className="text-xs" />
@@ -101,6 +143,7 @@ export default function SignInPage() {
                     autoComplete="current-password"
                     className="border-slate-400 focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
                     {...field}
+                    disabled={form.formState.isSubmitting}
                   />
                 </FormControl>
                 <FormMessage className="text-xs" />
@@ -118,7 +161,6 @@ export default function SignInPage() {
           </Button>
         </form>
       </Form>
-
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import {toast} from "sonner";
+import { toast } from "sonner";
 
 import {
   Form,
@@ -16,12 +16,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { signUpSchema } from "@/types/types";
-import { signUp } from "@/lib/auth-client";
-import { useState } from "react";
+import { isUsernameAvailable, signUp } from "@/lib/auth-client";
 import { useRouter } from "next/navigation";
 
 // ─── Validation Schema ────────────────────────────────────────────────────────
-
 
 type SignUpFormValues = z.infer<typeof signUpSchema>;
 
@@ -30,30 +28,34 @@ type SignUpFormValues = z.infer<typeof signUpSchema>;
 export default function SignUpPage() {
   const form = useForm<SignUpFormValues>({
     resolver: zodResolver(signUpSchema),
-    defaultValues: { username: "", email: "", password: "" },
+    defaultValues: {
+      username: "",
+      email: "",
+      password: "",
+      confirmPassword: "",
+    },
   });
-
-  const [error,setError] = useState<string | null>(null);
 
   const router = useRouter();
 
-  const onSubmit = async(values: SignUpFormValues) => {
-
-    const {error} = await signUp.email({
+  const onSubmit = async (values: SignUpFormValues) => {
+    const { error } = await signUp.email({
       email: values.email,
       username: values.username,
       password: values.password,
-      name: values.username
-    })
+      name: values.username,
+    });
 
-    if(error) {
-      setError(error.message || "An unexpected error occurred. Please try again.");
-      toast.error(error.message || "An unexpected error occurred. Please try again.", {
-        position: "bottom-right"
-      });
+    if (error) {
+      toast.error(
+        error.message || "An unexpected error occurred. Please try again.",
+        {
+          position: "bottom-right",
+        },
+      );
     } else {
       toast.success("Account created successfully!", {
-        position: "bottom-right"
+        position: "bottom-right",
       });
       router.push("/dashboard");
     }
@@ -61,7 +63,6 @@ export default function SignUpPage() {
 
   return (
     <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-[0_8px_16px_rgba(0,0,0,0.12),_0_24px_48px_rgba(0,0,0,0.10)]">
-
       {/* Title */}
       <div className="mb-8 flex flex-col items-center gap-1 text-center">
         <p
@@ -78,7 +79,14 @@ export default function SignUpPage() {
         >
           Welcome
         </p>
-        <p style={{ fontSize: "1rem", fontWeight: 400, color: "#64748b", margin: 0 }}>
+        <p
+          style={{
+            fontSize: "1rem",
+            fontWeight: 400,
+            color: "#64748b",
+            margin: 0,
+          }}
+        >
           please create your account
         </p>
       </div>
@@ -105,6 +113,32 @@ export default function SignUpPage() {
                     autoComplete="username"
                     className="border-slate-400 focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
                     {...field}
+                    disabled={form.formState.isSubmitting}
+                    onChange={(e) => {
+                      field.onChange(e);
+                      if (
+                        form.getFieldState("username").error?.message ===
+                        "Username is already taken"
+                      ) {
+                        form.clearErrors("username");
+                      }
+                    }}
+                    onBlur={async () => {
+                      field.onBlur();
+                      if (
+                        !form.getFieldState("username").error &&
+                        field.value
+                      ) {
+                        const { data } = await isUsernameAvailable({
+                          username: field.value,
+                        });
+                        if (!data?.available) {
+                          form.setError("username", {
+                            message: "Username is already taken",
+                          });
+                        }
+                      }
+                    }}
                   />
                 </FormControl>
                 <FormMessage className="text-xs" />
@@ -128,6 +162,7 @@ export default function SignUpPage() {
                     autoComplete="email"
                     className="border-slate-400 focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
                     {...field}
+                    disabled={form.formState.isSubmitting}
                   />
                 </FormControl>
                 <FormMessage className="text-xs" />
@@ -151,6 +186,30 @@ export default function SignUpPage() {
                     autoComplete="new-password"
                     className="border-slate-400 focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
                     {...field}
+                    disabled={form.formState.isSubmitting}
+                  />
+                </FormControl>
+                <FormMessage className="text-xs" />
+              </FormItem>
+            )}
+          />
+          {/* ConfirmPassword */}
+          <FormField
+            control={form.control}
+            name="confirmPassword"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="text-sm font-medium text-slate-700">
+                  Confirm Password
+                </FormLabel>
+                <FormControl>
+                  <Input
+                    type="password"
+                    placeholder="••••••••"
+                    autoComplete="off"
+                    className="border-slate-400 focus-visible:border-blue-500 focus-visible:ring-blue-500/20"
+                    {...field}
+                    disabled={form.formState.isSubmitting}
                   />
                 </FormControl>
                 <FormMessage className="text-xs" />
@@ -168,7 +227,6 @@ export default function SignUpPage() {
           </Button>
         </form>
       </Form>
-
     </div>
   );
 }
