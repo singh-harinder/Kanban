@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { signUpSchema } from "@/types/types";
 import { isUsernameAvailable, signUp } from "@/lib/auth-client";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 // ─── Validation Schema ────────────────────────────────────────────────────────
 
@@ -225,6 +226,17 @@ export default function SignUpPage() {
           >
             {form.formState.isSubmitting ? "Creating account…" : "Sign Up"}
           </Button>
+
+          {/* Sign In Link */}
+          <p className="text-center text-sm text-slate-500">
+            Already have an account?{" "}
+            <Link
+              href="/sign-in"
+              className="font-medium text-blue-600 hover:text-blue-700 hover:underline"
+            >
+              Sign in here
+            </Link>
+          </p>
         </form>
       </Form>
     </div>

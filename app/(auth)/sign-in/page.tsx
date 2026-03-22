@@ -18,6 +18,7 @@ import { signInSchema } from "@/types/types";
 import { signIn } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 // ─── Validation Schema ────────────────────────────────────────────────────────
 
@@ -159,6 +160,17 @@ export default function SignInPage() {
           >
             {form.formState.isSubmitting ? "Signing in…" : "Sign In"}
           </Button>
+
+          {/* Sign Up Link */}
+          <p className="text-center text-sm text-slate-500">
+            Don&apos;t have an account?{" "}
+            <Link
+              href="/sign-up"
+              className="font-medium text-blue-600 hover:text-blue-700 hover:underline"
+            >
+              Create one here
+            </Link>
+          </p>
         </form>
       </Form>
     </div>
