@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import KanbanNavbar from "./_components/KanbanNavbar";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { Sidebar } from "./_components/Sidebar";
 
 export default async function DashboardLayout({
   children,
@@ -18,9 +19,12 @@ export default async function DashboardLayout({
   }
 
   return (
-    <div>
-      <KanbanNavbar />
-      <main>{children}</main>
+    <div className="flex h-screen">
+      <Sidebar />
+      <div className="flex flex-1 flex-col overflow-hidden">
+        <KanbanNavbar />
+        <main className="flex-1 overflow-auto">{children}</main>
+      </div>
     </div>
   );
 }
