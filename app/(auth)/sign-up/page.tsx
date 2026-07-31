@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { signUpSchema } from "@/types/types";
+import { signUpSchema } from "@/lib/validations/auth-types";
 import { isUsernameAvailable, signUp } from "@/lib/auth-client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";

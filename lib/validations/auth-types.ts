@@ -1,5 +1,7 @@
 import z from "zod";
 
+// Authentication Schemas
+
 // Sign up Schema
 export const signUpSchema = z
   .object({

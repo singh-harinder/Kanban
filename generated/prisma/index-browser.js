@@ -169,6 +169,39 @@ exports.Prisma.VerificationScalarFieldEnum = {
   updatedAt: 'updatedAt'
 };
 
+exports.Prisma.BoardScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  createdById: 'createdById',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  lastUpdated: 'lastUpdated'
+};
+
+exports.Prisma.ColumnScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  boardId: 'boardId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  lastUpdated: 'lastUpdated'
+};
+
+exports.Prisma.CardScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  content: 'content',
+  columnId: 'columnId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+};
+
+exports.Prisma.CardAssigneeScalarFieldEnum = {
+  cardId: 'cardId',
+  userId: 'userId',
+  assignedAt: 'assignedAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -185,14 +218,19 @@ exports.Prisma.NullsOrder = {
 };
 exports.Role = exports.$Enums.Role = {
   USER: 'USER',
-  ADMIN: 'ADMIN'
+  ADMIN: 'ADMIN',
+  ROOT: 'ROOT'
 };
 
 exports.Prisma.ModelName = {
   User: 'User',
   Session: 'Session',
   Account: 'Account',
-  Verification: 'Verification'
+  Verification: 'Verification',
+  Board: 'Board',
+  Column: 'Column',
+  Card: 'Card',
+  CardAssignee: 'CardAssignee'
 };
 
 /**

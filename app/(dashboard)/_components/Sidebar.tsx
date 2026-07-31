@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Trello,
@@ -18,6 +18,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { signOut } from "@/lib/auth-client";
+import { toast } from "sonner";
 
 const navItems = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -32,6 +34,21 @@ const bottomItems = [{ label: "Help", href: "/help", icon: HelpCircle }];
 // ─── Shared sidebar content ───────────────────────────────────────────────────
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+
+  const router = useRouter();
+
+  const handleSignout = async () => {
+    const { error } = await signOut();
+    if (error) {
+      toast.error("Something went wrong. Please try again.", {
+        position: "bottom-right",
+      });
+    } else {
+      toast.success("Signed out successfully!", { position: "bottom-right" });
+      router.push("/sign-in");
+      router.refresh();
+    }
+  };
 
   return (
     <div className="flex h-full flex-col px-3 py-5">
@@ -111,7 +128,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
         <button className="group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-500 transition-all hover:bg-red-50 hover:text-red-600">
           <LogOut className="h-[18px] w-[18px] shrink-0 text-gray-400 group-hover:text-red-500" />
-          <span>Logout</span>
+          <span onClick={handleSignout}>Logout</span>
         </button>
       </nav>
     </div>

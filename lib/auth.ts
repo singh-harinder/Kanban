@@ -20,4 +20,18 @@ export const auth = betterAuth({
       maxUsernameLength: 20,
     }),
   ],
+  user: {
+    additionalFields: {
+      role: {
+        type: "string",
+        required: false,
+        defaultValue: "USER",
+        input: false,
+      },
+      username: {
+        type: "string",
+        required: false,
+      },
+    },
+  },
 });

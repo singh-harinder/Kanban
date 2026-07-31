@@ -8,16 +8,18 @@ datasource db {
 }
 
 model User {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  name            String
-  email           String    @unique
-  username        String?   @unique
-  displayUsername String?
-  emailVerified   Boolean   @default(false)
-  image           String?   @db.Text
-  role            Role      @default(USER)
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id              String         @id @default(uuid(7)) @db.Uuid
+  name            String         @db.VarChar(100)
+  email           String         @unique @db.VarChar(100)
+  username        String?        @unique @db.VarChar(50)
+  displayUsername String?        @unique @db.VarChar(50)
+  emailVerified   Boolean        @default(false)
+  image           String?        @db.Text
+  board           Board[]
+  assignedcards   CardAssignee[]
+  role            Role           @default(USER)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
   sessions        Session[]
   accounts        Account[]
 
@@ -71,7 +73,62 @@ model Verification {
   @@map("verification")
 }
 
+model Board {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @db.VarChar(100)
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  columns     Column[]
+  lastUpdated DateTime @default(now()) @updatedAt
+
+  @@map("board")
+}
+
+model Column {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  name        String   @db.VarChar(100)
+  board       Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  boardId     String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  cards       Card[]
+  lastUpdated DateTime @default(now()) @updatedAt
+
+  @@index([boardId])
+  @@map("column")
+}
+
+model Card {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  title      String         @db.VarChar(100)
+  content    String?        @db.Text
+  assignedTo CardAssignee[]
+  column     Column         @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  columnId   String         @db.Uuid
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([columnId])
+  @@map("card")
+}
+
+model CardAssignee {
+  cardId     String   @db.Uuid
+  userId     String   @db.Uuid
+  assignedAt DateTime @default(now())
+
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, userId])
+  @@index([userId])
+  @@map("card_assignee")
+}
+
 enum Role {
   USER
   ADMIN
+  ROOT
 }
