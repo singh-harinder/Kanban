@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -17,16 +17,12 @@ import { BoardWithCards, BoardColumn, CardWithAssignee } from "@/types/board";
 import KanbanCard from "./KanbanCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { User } from "@/generated/prisma";
+import EditCardSheet from "./EditCardSheet";
 
 interface KanbanBoardProps {
   board: BoardWithCards | null;
+  users: User[];
   onCardMove?: (
     cardId: string,
     fromColumnId: string,
@@ -34,7 +30,11 @@ interface KanbanBoardProps {
   ) => void;
 }
 
-export default function SingleBoard({ board, onCardMove }: KanbanBoardProps) {
+export default function SingleBoard({
+  board,
+  users,
+  onCardMove,
+}: KanbanBoardProps) {
   const [columns, setColumns] = useState(board?.columns ?? []);
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [newColumnName, setNewColumnName] = useState("");
@@ -154,22 +154,47 @@ export default function SingleBoard({ board, onCardMove }: KanbanBoardProps) {
   function updateCard(
     columnId: string,
     cardId: string,
-    updates: Partial<
-      Pick<CardWithAssignee, "title" | "content" | "assignedTo">
-    >,
+    updates: {
+      title: string;
+      content: string;
+      assignedUserIds: string[];
+    },
   ) {
+    const now = new Date();
+    const newAssignedTo = updates.assignedUserIds
+      .map((userId) => {
+        const user = users?.find((u) => u.id === userId);
+        if (!user) return null;
+        return {
+          cardId,
+          userId,
+          assignedAt: now,
+          user,
+        };
+      })
+      .filter((a): a is NonNullable<typeof a> => a !== null);
+
     setColumns((prev) =>
       prev.map((column) =>
         column.id === columnId
           ? {
               ...column,
               cards: column.cards.map((c) =>
-                c.id === cardId ? { ...c, ...updates } : c,
+                c.id === cardId
+                  ? {
+                      ...c,
+                      title: updates.title,
+                      content: updates.content,
+                      assignedTo: newAssignedTo,
+                    }
+                  : c,
               ),
             }
           : column,
       ),
     );
+
+    // Implement the tanstack query mutation here
   }
 
   function openEdit(card: CardWithAssignee, columnId: string) {
@@ -263,6 +288,7 @@ export default function SingleBoard({ board, onCardMove }: KanbanBoardProps) {
       <EditCardSheet
         open={!!editingCard}
         card={editingCard?.card ?? null}
+        users={users}
         onOpenChange={(open) => {
           if (!open) setEditingCard(null);
         }}
@@ -365,117 +391,5 @@ function DroppableColumn({
         )}
       </div>
     </section>
-  );
-}
-
-function EditCardSheet({
-  open,
-  card,
-  onOpenChange,
-  onSave,
-}: {
-  open: boolean;
-  card: CardWithAssignee | null;
-  onOpenChange: (open: boolean) => void;
-  onSave: (
-    updates: Partial<
-      Pick<CardWithAssignee, "title" | "content" | "assignedTo">
-    >,
-  ) => void;
-}) {
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [assignedTo, setAssignedTo] = useState("");
-
-  useEffect(() => {
-    if (card) {
-      setTitle(card.title);
-      setContent(card.content ?? "");
-      setAssignedTo(card.assignedTo.map((a) => a.user.name).join(", "));
-    }
-  }, [card]);
-
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const assigneeNames = assignedTo
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const now = new Date();
-    onSave({
-      title: title.trim(),
-      content: content.trim(),
-      assignedTo: assigneeNames.map((name, i) => ({
-        cardId: card?.id ?? "",
-        userId: `${card?.id}-user-${i}`,
-        assignedAt: now,
-        user: {
-          id: `${card?.id}-user-${i}`,
-          name,
-          email: "",
-          username: null,
-          displayUsername: null,
-          emailVerified: false,
-          image: null,
-          role: "USER" as const,
-          createdAt: now,
-          updatedAt: now,
-        },
-      })),
-    });
-  }
-
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>Edit card</SheetTitle>
-        </SheetHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-semibold text-black">Title</label>
-            <Input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Card title"
-              className="border-blue-200"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-semibold text-black">Content</label>
-            <Textarea
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Card content"
-              className="min-h-24 border-blue-200"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-semibold text-black">
-              Assigned to
-            </label>
-            <Input
-              value={assignedTo}
-              onChange={(e) => setAssignedTo(e.target.value)}
-              placeholder="Comma-separated names"
-              className="border-blue-200"
-            />
-            <p className="text-xs text-neutral-500">
-              Separate multiple names with commas.
-            </p>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit">Save changes</Button>
-          </div>
-        </form>
-      </SheetContent>
-    </Sheet>
   );
 }
