@@ -13,16 +13,24 @@ import {
 } from "@dnd-kit/core";
 import { Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { BoardWithCards, BoardColumn, CardWithAssignee } from "@/types/board";
+import { BoardWithCards, CardWithAssignee } from "@/types/board";
 import KanbanCard from "./KanbanCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { User } from "@/generated/prisma";
 import EditCardSheet from "./EditCardSheet";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createColumnAction, getBoardAction } from "@/app/actions/board";
+import {
+  createCardAction,
+  updateCardAction,
+  updateCardColumnAction,
+} from "@/app/actions/cards";
 
 interface KanbanBoardProps {
-  board: BoardWithCards | null;
+  initialBoard: BoardWithCards | null;
   users: User[];
+  boardId: string;
   onCardMove?: (
     cardId: string,
     fromColumnId: string,
@@ -31,23 +39,259 @@ interface KanbanBoardProps {
 }
 
 export default function SingleBoard({
-  board,
+  initialBoard,
   users,
+  boardId,
   onCardMove,
 }: KanbanBoardProps) {
-  const [columns, setColumns] = useState(board?.columns ?? []);
+  const queryClient = useQueryClient();
+
+  const { data: board } = useQuery({
+    queryKey: ["board", boardId],
+    queryFn: () => getBoardAction(boardId),
+    initialData: initialBoard,
+  });
+
+  const columns = board?.columns ?? [];
+
+  // To track which card is currently being dragged
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
+
+  // Holds what text is currently being typed into add new column input box
   const [newColumnName, setNewColumnName] = useState("");
+
+  // Boolean for whether the "+ Add column" button is shown or the actual form is shown(inline form)
   const [addingColumn, setAddingColumn] = useState(false);
+
+  // Tracks which card (and which column it belongs to) is currently open in the edit sheet.
   const [editingCard, setEditingCard] = useState<{
     card: CardWithAssignee;
-    columnId: string;
   } | null>(null);
 
+  // Mutation to update a card
+  const updateCardMutation = useMutation({
+    mutationFn: updateCardAction,
+
+    onMutate: async ({ cardId, title, content, assignedUserIds }) => {
+      await queryClient.cancelQueries({ queryKey: ["board", boardId] });
+
+      const previousBoard = queryClient.getQueryData<BoardWithCards>([
+        "board",
+        boardId,
+      ]);
+
+      queryClient.setQueryData<BoardWithCards>(["board", boardId], (old) => {
+        if (!old) return old;
+
+        const newAssignedTo = assignedUserIds
+          .map((userId) => {
+            const user = users.find((u) => u.id === userId);
+            if (!user) return null;
+            return {
+              cardId,
+              userId,
+              assignedAt: new Date(),
+              user,
+            };
+          })
+          .filter((a): a is NonNullable<typeof a> => a !== null);
+
+        return {
+          ...old,
+          columns: old.columns.map((column) => ({
+            ...column,
+            cards: column.cards.map((c) =>
+              c.id === cardId
+                ? { ...c, title, content, assignedTo: newAssignedTo }
+                : c,
+            ),
+          })),
+        };
+      });
+
+      return { previousBoard };
+    },
+
+    onError: (err, variables, context) => {
+      if (context?.previousBoard) {
+        queryClient.setQueryData(["board", boardId], context.previousBoard);
+      }
+    },
+
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["board", boardId] });
+    },
+  });
+
+  // Mutation to move a card to a different column
+  const moveCardMutation = useMutation({
+    mutationFn: updateCardColumnAction,
+    onMutate: async ({ cardId, newColumnId }) => {
+      // Stop any inflight query to prevent overwriting the optimistic update
+      await queryClient.cancelQueries({ queryKey: ["board", boardId] });
+
+      // Snapshop the current cache, in case we need to roll back
+      const previousBoard = queryClient.getQueryData<BoardWithCards>([
+        "board",
+        boardId,
+      ]);
+
+      // Drectly edit the  cache to  reflect the move immediately
+      queryClient.setQueryData<BoardWithCards>(["board", boardId], (old) => {
+        // If nothing in cache, then nothing to update
+        if (!old) return old;
+
+        // Loop through every column, check if the column contains the card being moved, if it does save that card into movedCard
+        let movedCard: CardWithAssignee | undefined;
+        const columnsWithoutCard = old.columns.map((column) => {
+          const found = column.cards.find((c) => c.id === cardId);
+          if (found) movedCard = found;
+          return {
+            ...column,
+            cards: column.cards.filter((c) => c.id !== cardId),
+          };
+        });
+
+        // If somehow the card wasn't found in any column, then just return the old board state without making any changes
+        if (!movedCard) return old;
+
+        const cardToMove = movedCard;
+
+        return {
+          ...old,
+          columns: columnsWithoutCard.map((column) =>
+            column.id === newColumnId
+              ? {
+                  ...column,
+                  cards: [
+                    ...column.cards,
+                    { ...cardToMove, columnId: newColumnId },
+                  ],
+                }
+              : column,
+          ),
+        };
+      });
+
+      // 4. Pass the snapshot forward, for onError to use
+      return { previousBoard };
+    },
+
+    onError: (err, variables, context) => {
+      if (context?.previousBoard) {
+        queryClient.setQueryData(["board", boardId], context.previousBoard);
+      }
+    },
+
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["board", boardId] });
+    },
+  });
+
+  // Mutation to add a new column to the board
+  const addColumnMutation = useMutation({
+    mutationFn: createColumnAction,
+    onMutate: async ({ boardId, name }) => {
+      // Stop any inflight query
+      await queryClient.cancelQueries({ queryKey: ["board", boardId] });
+
+      // Snapshot the current cache
+      const previousBoard = queryClient.getQueryData<BoardWithCards>([
+        "board",
+        boardId,
+      ]);
+
+      // Directly update the cache
+      queryClient.setQueryData<BoardWithCards>(["board", boardId], (old) => {
+        if (!old) return old;
+
+        const tempColumn = {
+          id: `temp-${Date.now()}`,
+          name: name,
+          boardId: boardId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          lastUpdated: new Date(),
+          cards: [],
+        };
+        return {
+          ...old,
+          columns: [...old.columns, tempColumn],
+        };
+      });
+      return { previousBoard };
+    },
+
+    onError: (err, variables, context) => {
+      if (context?.previousBoard) {
+        queryClient.setQueryData(["board", boardId], context.previousBoard);
+      }
+    },
+
+    // Invalidate cache on success
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["board", boardId] });
+    },
+  });
+
+  // Mutation to add a new card
+  const addCardMutation = useMutation({
+    mutationFn: createCardAction,
+    onMutate: async ({ title, columnId }) => {
+      // Stop any inflight query
+      await queryClient.cancelQueries({ queryKey: ["board", boardId] });
+
+      // Snapshot the current cache
+      const previousBoard = queryClient.getQueryData<BoardWithCards>([
+        "board",
+        boardId,
+      ]);
+
+      // Directly update the cache
+      queryClient.setQueryData<BoardWithCards>(["board", boardId], (old) => {
+        if (!old) return old;
+
+        const tempCard = {
+          id: `temp-${Date.now()}`,
+          title: title,
+          content: null,
+          columnId: columnId,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          assignedTo: [],
+        };
+
+        return {
+          ...old,
+          columns: old.columns.map((column) =>
+            column.id === columnId
+              ? { ...column, cards: [...column.cards, tempCard] }
+              : column,
+          ),
+        };
+      });
+
+      return { previousBoard };
+    },
+
+    onError: (err, variables, context) => {
+      if (context?.previousBoard) {
+        queryClient.setQueryData(["board", boardId], context.previousBoard);
+      }
+    },
+
+    // Invalidate cache on success
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["board", boardId] });
+    },
+  });
+
+  // When dnd-kit starts recognizing a drag
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
 
+  // Search the column array for matching full card. If activeCardId is null, this means nothing is being dragged.
   const activeCard = (() => {
     if (!activeCardId) return null;
     for (const column of columns) {
@@ -57,11 +301,13 @@ export default function SingleBoard({
     return null;
   })();
 
+  // start the drag, set the activeCardId to the id of the card being dragged
   function handleDragStart(event: DragStartEvent) {
     setActiveCardId(String(event.active.id));
   }
 
   function handleDragEnd(event: DragEndEvent) {
+    // clear the drag state, return null if dropped in an invalid place
     const { active, over } = event;
     setActiveCardId(null);
     if (!over) return;
@@ -69,6 +315,7 @@ export default function SingleBoard({
     const cardId = String(active.id);
     const targetColumnId = String(over.id);
 
+    // Find the column from which the card was dragged and get the card itself as well.
     let fromColumnId: string | undefined;
     let movedCard: CardWithAssignee | undefined;
     for (const column of columns) {
@@ -80,50 +327,23 @@ export default function SingleBoard({
       }
     }
 
+    // Safety check if card wasn't found or if the card was dropped in the same column it was dragged from.
     if (!movedCard || !fromColumnId || fromColumnId === targetColumnId) return;
 
-    const capturedCard = movedCard;
     const capturedFrom = fromColumnId;
 
-    setColumns((prev) =>
-      prev.map((column) => {
-        if (column.id === capturedFrom) {
-          return {
-            ...column,
-            cards: column.cards.filter((c) => c.id !== cardId),
-          };
-        }
-        if (column.id === targetColumnId) {
-          return {
-            ...column,
-            cards: [
-              ...column.cards,
-              { ...capturedCard, columnId: targetColumnId },
-            ],
-          };
-        }
-        return column;
-      }),
-    );
+    moveCardMutation.mutate({
+      cardId,
+      newColumnId: targetColumnId,
+    });
 
     onCardMove?.(cardId, capturedFrom, targetColumnId);
   }
 
   function addColumn() {
     const name = newColumnName.trim();
-    if (!name) return;
-    const id = `col-${Date.now()}`;
-    const now = new Date();
-    const newColumn: BoardColumn = {
-      id,
-      name,
-      boardId: board?.id ?? "",
-      createdAt: now,
-      updatedAt: now,
-      lastUpdated: now,
-      cards: [],
-    };
-    setColumns((prev) => [...prev, newColumn]);
+    if (!name || !board?.id) return;
+    addColumnMutation.mutate({ boardId: board.id, name });
     setNewColumnName("");
     setAddingColumn(false);
   }
@@ -131,74 +351,18 @@ export default function SingleBoard({
   function addCard(columnId: string, title: string) {
     const trimmed = title.trim();
     if (!trimmed) return;
-    const id = `card-${Date.now()}`;
-    const now = new Date();
-    const newCard: CardWithAssignee = {
-      id,
-      title: trimmed,
-      content: null,
-      columnId,
-      createdAt: now,
-      updatedAt: now,
-      assignedTo: [],
-    };
-    setColumns((prev) =>
-      prev.map((column) =>
-        column.id === columnId
-          ? { ...column, cards: [...column.cards, newCard] }
-          : column,
-      ),
-    );
+    addCardMutation.mutate({ columnId, title: trimmed });
   }
 
   function updateCard(
-    columnId: string,
     cardId: string,
-    updates: {
-      title: string;
-      content: string;
-      assignedUserIds: string[];
-    },
+    updates: { title: string; content: string; assignedUserIds: string[] },
   ) {
-    const now = new Date();
-    const newAssignedTo = updates.assignedUserIds
-      .map((userId) => {
-        const user = users?.find((u) => u.id === userId);
-        if (!user) return null;
-        return {
-          cardId,
-          userId,
-          assignedAt: now,
-          user,
-        };
-      })
-      .filter((a): a is NonNullable<typeof a> => a !== null);
-
-    setColumns((prev) =>
-      prev.map((column) =>
-        column.id === columnId
-          ? {
-              ...column,
-              cards: column.cards.map((c) =>
-                c.id === cardId
-                  ? {
-                      ...c,
-                      title: updates.title,
-                      content: updates.content,
-                      assignedTo: newAssignedTo,
-                    }
-                  : c,
-              ),
-            }
-          : column,
-      ),
-    );
-
-    // Implement the tanstack query mutation here
+    updateCardMutation.mutate({ cardId, ...updates });
   }
 
-  function openEdit(card: CardWithAssignee, columnId: string) {
-    setEditingCard({ card, columnId });
+  function openEdit(card: CardWithAssignee) {
+    setEditingCard({ card });
   }
 
   return (
@@ -215,13 +379,12 @@ export default function SingleBoard({
                 key={column.id}
                 column={column}
                 onAddCard={addCard}
-                onEditCard={(card) => openEdit(card, column.id)}
               >
                 {column.cards.map((card) => (
                   <KanbanCard
                     key={card.id}
                     card={card}
-                    onEdit={(c) => openEdit(c, column.id)}
+                    onEdit={(c) => openEdit(c)}
                   />
                 ))}
               </DroppableColumn>
@@ -294,7 +457,7 @@ export default function SingleBoard({
         }}
         onSave={(updates) => {
           if (editingCard) {
-            updateCard(editingCard.columnId, editingCard.card.id, updates);
+            updateCard(editingCard.card.id, updates);
             setEditingCard(null);
           }
         }}
@@ -307,12 +470,10 @@ function DroppableColumn({
   column,
   children,
   onAddCard,
-  onEditCard,
 }: {
   column: BoardWithCards["columns"][number];
   children: React.ReactNode;
   onAddCard: (columnId: string, title: string) => void;
-  onEditCard: (card: CardWithAssignee) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
   const [newCardTitle, setNewCardTitle] = useState("");
