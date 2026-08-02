@@ -11,22 +11,34 @@ import {
   type DragStartEvent,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { Plus } from "lucide-react";
+import { Plus, MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { BoardWithCards, CardWithAssignee } from "@/types/board";
+import { BoardColumn, BoardWithCards, CardWithAssignee } from "@/types/board";
 import KanbanCard from "./KanbanCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { User } from "@/generated/prisma";
 import EditCardSheet from "./EditCardSheet";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createColumnAction, getBoardAction } from "@/app/actions/board";
+import { getBoardAction } from "@/app/actions/board";
 import {
   createCardAction,
   deleteCardAction,
   updateCardAction,
   updateCardColumnAction,
 } from "@/app/actions/cards";
+import {
+  createColumnAction,
+  deleteColumnAction,
+  updateColumnAction,
+} from "@/app/actions/column";
+import EditColumnSheet from "./EditColumnSheet";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface KanbanBoardProps {
   initialBoard: BoardWithCards | null;
@@ -68,6 +80,9 @@ export default function SingleBoard({
   const [editingCard, setEditingCard] = useState<{
     card: CardWithAssignee;
   } | null>(null);
+
+  // Track which column is being edited
+  const [editingColumn, setEditingColumn] = useState<BoardColumn | null>(null);
 
   // Mutation to update a card
   const updateCardMutation = useMutation({
@@ -328,6 +343,82 @@ export default function SingleBoard({
     },
   });
 
+  // Mutation to update a column name
+  const updateColumnMutation = useMutation({
+    mutationFn: updateColumnAction,
+    onMutate: async ({ columnId, name }) => {
+      // Stop any inflight query
+      await queryClient.cancelQueries({ queryKey: ["board", boardId] });
+
+      // Snapshot the current cache
+      const previousBoard = queryClient.getQueryData<BoardWithCards>([
+        "board",
+        boardId,
+      ]);
+
+      // Directly update the cache
+      queryClient.setQueryData<BoardWithCards>(["board", boardId], (old) => {
+        if (!old) return old;
+
+        return {
+          ...old,
+          columns: old.columns.map((column) =>
+            column.id === columnId ? { ...column, name } : column,
+          ),
+        };
+      });
+      return { previousBoard };
+    },
+
+    onError: (err, variables, context) => {
+      if (context?.previousBoard) {
+        queryClient.setQueryData(["board", boardId], context.previousBoard);
+      }
+    },
+
+    // Invalidate cache on success
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["board", boardId] });
+    },
+  });
+
+  // Mutation to delete a column
+  const deleteColumnMutation = useMutation({
+    mutationFn: deleteColumnAction,
+    onMutate: async ({ columnId }) => {
+      // Stop any inflight query
+      await queryClient.cancelQueries({ queryKey: ["board", boardId] });
+
+      // Snapshot the current cache
+      const previousBoard = queryClient.getQueryData<BoardWithCards>([
+        "board",
+        boardId,
+      ]);
+
+      // Directly update the cache
+      queryClient.setQueryData<BoardWithCards>(["board", boardId], (old) => {
+        if (!old) return old;
+
+        return {
+          ...old,
+          columns: old.columns.filter((column) => column.id !== columnId),
+        };
+      });
+      return { previousBoard };
+    },
+
+    onError: (err, variables, context) => {
+      if (context?.previousBoard) {
+        queryClient.setQueryData(["board", boardId], context.previousBoard);
+      }
+    },
+
+    // Invalidate cache on success
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["board", boardId] });
+    },
+  });
+
   // When dnd-kit starts recognizing a drag
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -411,12 +502,31 @@ export default function SingleBoard({
     deleteCardMutation.mutate({ cardId });
   }
 
+  // delete column function
+  function deleteColumn(columnId: string) {
+    deleteColumnMutation.mutate({ columnId });
+  }
+
+  // function to rename column
+  function renameColumn(columnId: string, name: string) {
+    updateColumnMutation.mutate({ columnId, name });
+  }
+
+  // function to open the edit sheet for a column
+  function openEditColumn(column: BoardColumn) {
+    setEditingColumn(column);
+  }
+
+  // function to open the edit sheet for a card
   function openEdit(card: CardWithAssignee) {
     setEditingCard({ card });
   }
 
   return (
     <>
+      <h1 className="mb-4 text-2xl font-bold text-black">
+        {board?.name ?? "Untitled board"}
+      </h1>
       <DndContext
         sensors={sensors}
         onDragStart={handleDragStart}
@@ -429,6 +539,7 @@ export default function SingleBoard({
                 key={column.id}
                 column={column}
                 onAddCard={addCard}
+                onEditColumn={openEditColumn}
               >
                 {column.cards.map((card) => (
                   <KanbanCard
@@ -516,6 +627,22 @@ export default function SingleBoard({
           setEditingCard(null);
         }}
       />
+
+      <EditColumnSheet
+        open={!!editingColumn}
+        column={editingColumn}
+        onOpenChange={(open) => {
+          if (!open) setEditingColumn(null);
+        }}
+        onSave={(columnId, name) => {
+          renameColumn(columnId, name);
+          setEditingColumn(null);
+        }}
+        onDelete={(columnId) => {
+          deleteColumn(columnId);
+          setEditingColumn(null);
+        }}
+      />
     </>
   );
 }
@@ -524,10 +651,12 @@ function DroppableColumn({
   column,
   children,
   onAddCard,
+  onEditColumn,
 }: {
   column: BoardWithCards["columns"][number];
   children: React.ReactNode;
   onAddCard: (columnId: string, title: string) => void;
+  onEditColumn: (column: BoardWithCards["columns"][number]) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
   const [newCardTitle, setNewCardTitle] = useState("");
@@ -552,9 +681,27 @@ function DroppableColumn({
     >
       <header className="flex items-center justify-between gap-2 border-b border-blue-200 px-4 py-3">
         <h3 className="text-sm font-bold text-black">{column.name}</h3>
-        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-blue-600 px-2 text-xs font-semibold text-white">
-          {column.cards.length}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-blue-600 px-2 text-xs font-semibold text-white">
+            {column.cards.length}
+          </span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="rounded p-1 text-blue-400 hover:bg-blue-100 hover:text-blue-700"
+                aria-label="Column options"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => onEditColumn(column)}>
+                Edit column
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </header>
       <div className="flex min-h-24 flex-1 flex-col gap-2 p-3">
         {column.cards.length === 0 && !addingCard ? (

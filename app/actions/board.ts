@@ -22,20 +22,3 @@ export async function getBoardAction(boardId: string) {
 
   return board;
 }
-
-// Action to create a new column in the board
-
-interface CreateColumnInput {
-  boardId: string;
-  name: string;
-}
-
-export async function createColumnAction({ boardId, name }: CreateColumnInput) {
-  const column = await prisma.column.create({
-    data: {
-      name: name,
-      boardId: boardId,
-    },
-  });
-  return column;
-}
