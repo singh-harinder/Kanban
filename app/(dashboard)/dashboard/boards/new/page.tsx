@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import NewBoardForm from "./NewBoardForm";
 
 export default async function NewBoardPage() {
+  // fetch the user, if no user redirect to login page
   const session = await auth.api.getSession({
     headers: await headers(),
   });

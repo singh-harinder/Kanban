@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import Link from "next/link";
+import BoardCard from "../_components/BoardCard";
 
 export default async function DashboardPage() {
   const session = await auth.api.getSession({
@@ -42,16 +43,7 @@ export default async function DashboardPage() {
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {boardsData?.board.map((board) => (
-          <Link href={`/dashboard/${board.id}`} key={board.id}>
-            <div className="flex aspect-square flex-col justify-between rounded-2xl border border-gray-300 bg-white p-5 shadow-[0_2px_10px_rgba(0,0,0,0.12)] transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_24px_rgba(0,0,0,0.16)]">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-semibold uppercase tracking-widest text-gray-400">
-                  {board.name}
-                </p>
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gray-100"></div>
-              </div>
-            </div>
-          </Link>
+          <BoardCard board={board} key={board.id} />
         ))}
 
         {/* Create new board */}

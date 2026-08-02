@@ -7,10 +7,14 @@ import { Input } from "@/components/ui/input";
 import { createBoardAction } from "@/app/actions/board";
 
 export default function NewBoardForm({ userId }: { userId: string }) {
+  // state to track the name
   const [name, setName] = useState("");
+
+  //   state to track if the form is submitting
   const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
 
+  // handleSubmit function to create a new board
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = name.trim();
