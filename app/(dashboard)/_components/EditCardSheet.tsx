@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronsUpDown, X } from "lucide-react";
+import { Check, ChevronsUpDown, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,6 +23,17 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { CardWithAssignee } from "@/types/card";
 import { User } from "@/generated/prisma";
 
@@ -36,6 +47,7 @@ interface EditCardSheetProps {
     content: string;
     assignedUserIds: string[];
   }) => void;
+  onDelete: (cardId: string) => void;
 }
 
 function initials(name: string) {
@@ -54,6 +66,7 @@ export default function EditCardSheet({
   users,
   onOpenChange,
   onSave,
+  onDelete,
 }: EditCardSheetProps) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -89,7 +102,13 @@ export default function EditCardSheet({
     });
   }
 
-  const selectedUsers = users?.filter((u) => selectedIds.includes(u.id));
+  function handleDeleteConfirm() {
+    if (!card) return;
+    onDelete(card.id);
+    onOpenChange(false);
+  }
+
+  const selectedUsers = users.filter((u) => selectedIds.includes(u.id));
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -123,9 +142,9 @@ export default function EditCardSheet({
               Assigned to
             </label>
 
-            {selectedUsers?.length > 0 && (
+            {selectedUsers.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-1">
-                {selectedUsers?.map((user) => (
+                {selectedUsers.map((user) => (
                   <span
                     key={user.id}
                     className="flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 py-1 pl-1 pr-2 text-xs font-medium text-black"
@@ -168,7 +187,7 @@ export default function EditCardSheet({
                   <CommandList>
                     <CommandEmpty>No users found.</CommandEmpty>
                     <CommandGroup>
-                      {users?.map((user) => {
+                      {users.map((user) => {
                         const isSelected = selectedIds.includes(user.id);
                         return (
                           <CommandItem
@@ -193,15 +212,48 @@ export default function EditCardSheet({
             </Popover>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </Button>
-            <Button type="submit">Save changes</Button>
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                >
+                  <Trash2 className="mr-1.5 h-4 w-4" />
+                  Delete card
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete this card?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This action can't be undone. This will permanently delete "
+                    {card?.title}".
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={handleDeleteConfirm}
+                    className="bg-red-600 hover:bg-red-700"
+                  >
+                    Delete
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => onOpenChange(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit">Save changes</Button>
+            </div>
           </div>
         </form>
       </SheetContent>

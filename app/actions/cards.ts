@@ -71,3 +71,15 @@ export async function createCardAction({ title, columnId }: CreateCardInput) {
   });
   return card;
 }
+
+// Server action to delete a card
+interface DeleteCardInput {
+  cardId: string;
+}
+
+export async function deleteCardAction({ cardId }: DeleteCardInput) {
+  const card = await prisma.card.delete({
+    where: { id: cardId },
+  });
+  return card;
+}

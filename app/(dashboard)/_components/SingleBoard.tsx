@@ -23,6 +23,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createColumnAction, getBoardAction } from "@/app/actions/board";
 import {
   createCardAction,
+  deleteCardAction,
   updateCardAction,
   updateCardColumnAction,
 } from "@/app/actions/cards";
@@ -286,6 +287,47 @@ export default function SingleBoard({
     },
   });
 
+  // Mutation to delete a card
+  const deleteCardMutation = useMutation({
+    mutationFn: deleteCardAction,
+    onMutate: async ({ cardId }) => {
+      // Stop any inflight query
+      await queryClient.cancelQueries({ queryKey: ["board", boardId] });
+
+      // Snapshot the current cache
+      const previousBoard = queryClient.getQueryData<BoardWithCards>([
+        "board",
+        boardId,
+      ]);
+
+      // Directly update the cache
+      queryClient.setQueryData<BoardWithCards>(["board", boardId], (old) => {
+        if (!old) return old;
+
+        return {
+          ...old,
+          columns: old.columns.map((column) => ({
+            ...column,
+            cards: column.cards.filter((c) => c.id !== cardId),
+          })),
+        };
+      });
+
+      return { previousBoard };
+    },
+
+    onError: (err, variables, context) => {
+      if (context?.previousBoard) {
+        queryClient.setQueryData(["board", boardId], context.previousBoard);
+      }
+    },
+
+    // Invalidate cache on success
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["board", boardId] });
+    },
+  });
+
   // When dnd-kit starts recognizing a drag
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -340,6 +382,7 @@ export default function SingleBoard({
     onCardMove?.(cardId, capturedFrom, targetColumnId);
   }
 
+  // Add column fuction
   function addColumn() {
     const name = newColumnName.trim();
     if (!name || !board?.id) return;
@@ -348,17 +391,24 @@ export default function SingleBoard({
     setAddingColumn(false);
   }
 
+  // add card function
   function addCard(columnId: string, title: string) {
     const trimmed = title.trim();
     if (!trimmed) return;
     addCardMutation.mutate({ columnId, title: trimmed });
   }
 
+  // update card function
   function updateCard(
     cardId: string,
     updates: { title: string; content: string; assignedUserIds: string[] },
   ) {
     updateCardMutation.mutate({ cardId, ...updates });
+  }
+
+  // delete card function
+  function deleteCard(cardId: string) {
+    deleteCardMutation.mutate({ cardId });
   }
 
   function openEdit(card: CardWithAssignee) {
@@ -460,6 +510,10 @@ export default function SingleBoard({
             updateCard(editingCard.card.id, updates);
             setEditingCard(null);
           }
+        }}
+        onDelete={(cardId) => {
+          deleteCard(cardId);
+          setEditingCard(null);
         }}
       />
     </>
