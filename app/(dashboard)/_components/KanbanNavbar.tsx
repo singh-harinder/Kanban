@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bell, History, Search, X } from "lucide-react";
+import { Bell, Search, X } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
-import { signOut } from "@/lib/auth-client";
+import { signOut, useSession } from "@/lib/auth-client";
 import { toast } from "sonner";
 
 const notifications = [
@@ -40,9 +40,21 @@ const notifications = [
   },
 ];
 
+function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
 export default function KanbanNavbar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const unreadCount = notifications.filter((n) => n.unread).length;
+
+  const { data: session } = useSession();
 
   const router = useRouter();
 
@@ -61,7 +73,6 @@ export default function KanbanNavbar() {
 
   return (
     <header className="flex h-14 w-full items-center justify-between border-b border-gray-100 bg-white px-4 md:px-6">
-      {/* Left — Page title (hidden on mobile when search is open) */}
       <div
         className={cn(
           "transition-all duration-200",
@@ -117,18 +128,6 @@ export default function KanbanNavbar() {
               />
             </div>
           </>
-        )}
-
-        {/* History */}
-        {!searchOpen && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-9 w-9 text-gray-500 hover:text-gray-900"
-          >
-            <History className="h-4 w-4" />
-            <span className="sr-only">History</span>
-          </Button>
         )}
 
         {/* Notifications */}
@@ -197,22 +196,27 @@ export default function KanbanNavbar() {
                 className="h-9 w-9 rounded-full p-0 focus-visible:ring-blue-500"
               >
                 <Avatar className="h-8 w-8">
-                  <AvatarImage src="/avatar.png" alt="Alex" />
+                  <AvatarImage
+                    src={session?.user.image ?? undefined}
+                    alt={session?.user.name ?? "User"}
+                  />
                   <AvatarFallback className="bg-blue-100 text-blue-600 text-xs font-semibold">
-                    AL
+                    {session?.user.name ? initials(session.user.name) : "?"}
                   </AvatarFallback>
                 </Avatar>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuLabel>
-                <p className="text-sm font-medium text-gray-900">Alex</p>
-                <p className="text-xs text-gray-400">alex@example.com</p>
+                <p className="text-sm font-medium text-gray-900">
+                  {session?.user.name ?? "User"}
+                </p>
+                <p className="text-xs text-gray-400">
+                  {session?.user.email ?? "user@example.com"}
+                </p>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem>Profile</DropdownMenuItem>
-              <DropdownMenuItem>Billing</DropdownMenuItem>
-              <DropdownMenuItem>Settings</DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="text-red-500 focus:text-red-600"
