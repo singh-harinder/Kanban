@@ -1,4 +1,4 @@
-import { Prisma } from "@/generated/prisma";
+"use server";
 import prisma from "@/lib/prisma";
 
 // Server action to return the cards or boards searched by the user.

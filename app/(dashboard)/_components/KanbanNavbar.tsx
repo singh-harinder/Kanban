@@ -1,10 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Bell, Search, X } from "lucide-react";
+import { Bell } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { signOut, useSession } from "@/lib/auth-client";
 import { toast } from "sonner";
+import SearchBar from "./SearchBar";
 
 const notifications = [
   {
@@ -51,7 +50,6 @@ function initials(name: string) {
 }
 
 export default function KanbanNavbar() {
-  const [searchOpen, setSearchOpen] = useState(false);
   const unreadCount = notifications.filter((n) => n.unread).length;
 
   const { data: session } = useSession();
@@ -73,12 +71,7 @@ export default function KanbanNavbar() {
 
   return (
     <header className="flex h-14 w-full items-center justify-between border-b border-gray-100 bg-white px-4 md:px-6">
-      <div
-        className={cn(
-          "transition-all duration-200",
-          searchOpen ? "hidden sm:block" : "block",
-        )}
-      >
+      <div>
         <h1 className="text-base font-semibold text-gray-900 md:text-lg">
           Project Overview
         </h1>
@@ -87,146 +80,107 @@ export default function KanbanNavbar() {
       {/* Center / Right — Search + Actions */}
       <div className="flex flex-1 items-center justify-end gap-2">
         {/* Search — expands on mobile */}
-        {searchOpen ? (
-          <div className="flex flex-1 items-center gap-2 sm:flex-none sm:w-72">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <Input
-                autoFocus
-                placeholder="Search boards, tasks..."
-                className="h-9 w-full rounded-lg border-gray-200 bg-gray-50 pl-9 text-sm focus-visible:ring-blue-500"
-              />
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 shrink-0"
-              onClick={() => setSearchOpen(false)}
-            >
-              <X className="h-4 w-4 text-gray-500" />
-            </Button>
-          </div>
-        ) : (
-          <>
-            {/* Search button (mobile) */}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 sm:hidden"
-              onClick={() => setSearchOpen(true)}
-            >
-              <Search className="h-4 w-4 text-gray-500" />
-              <span className="sr-only">Search</span>
-            </Button>
-
-            {/* Search input (desktop) */}
-            <div className="relative hidden sm:block w-64 md:w-72">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-              <Input
-                placeholder="Search boards, tasks..."
-                className="h-9 rounded-lg border-gray-200 bg-gray-50 pl-9 text-sm focus-visible:ring-blue-500"
-              />
-            </div>
-          </>
+        {/* Search — desktop only for now */}
+        {session?.user.id && (
+          <SearchBar
+            userId={session.user.id}
+            className="hidden w-64 sm:block md:w-72"
+          />
         )}
 
         {/* Notifications */}
-        {!searchOpen && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="relative h-9 w-9 text-gray-500 hover:text-gray-900"
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative h-9 w-9 text-gray-500 hover:text-gray-900"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="absolute right-1.5 top-1.5 flex h-2 w-2 items-center justify-center rounded-full bg-blue-600" />
+              )}
+              <span className="sr-only">Notifications</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuLabel className="flex items-center justify-between">
+              <span>Notifications</span>
+              {unreadCount > 0 && (
+                <Badge className="bg-blue-600 text-white text-[10px] px-1.5 py-0">
+                  {unreadCount} new
+                </Badge>
+              )}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {notifications.map((n) => (
+              <DropdownMenuItem
+                key={n.id}
+                className="flex flex-col items-start gap-0.5 px-3 py-2.5 cursor-pointer"
               >
-                <Bell className="h-4 w-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute right-1.5 top-1.5 flex h-2 w-2 items-center justify-center rounded-full bg-blue-600" />
-                )}
-                <span className="sr-only">Notifications</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              <DropdownMenuLabel className="flex items-center justify-between">
-                <span>Notifications</span>
-                {unreadCount > 0 && (
-                  <Badge className="bg-blue-600 text-white text-[10px] px-1.5 py-0">
-                    {unreadCount} new
-                  </Badge>
-                )}
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {notifications.map((n) => (
-                <DropdownMenuItem
-                  key={n.id}
-                  className="flex flex-col items-start gap-0.5 px-3 py-2.5 cursor-pointer"
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span
-                      className={cn(
-                        "text-sm",
-                        n.unread
-                          ? "font-medium text-gray-900"
-                          : "text-gray-500",
-                      )}
-                    >
-                      {n.title}
-                    </span>
-                    {n.unread && (
-                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span
+                    className={cn(
+                      "text-sm",
+                      n.unread ? "font-medium text-gray-900" : "text-gray-500",
                     )}
-                  </div>
-                  <span className="text-xs text-gray-400">{n.time}</span>
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="justify-center text-xs text-blue-600 font-medium cursor-pointer">
-                View all notifications
+                  >
+                    {n.title}
+                  </span>
+                  {n.unread && (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" />
+                  )}
+                </div>
+                <span className="text-xs text-gray-400">{n.time}</span>
               </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="justify-center text-xs text-blue-600 font-medium cursor-pointer">
+              View all notifications
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {/* Avatar / Profile */}
-        {!searchOpen && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                className="h-9 w-9 rounded-full p-0 focus-visible:ring-blue-500"
-              >
-                <Avatar className="h-8 w-8">
-                  <AvatarImage
-                    src={session?.user.image ?? undefined}
-                    alt={session?.user.name ?? "User"}
-                  />
-                  <AvatarFallback className="bg-blue-100 text-blue-600 text-xs font-semibold">
-                    {session?.user.name ? initials(session.user.name) : "?"}
-                  </AvatarFallback>
-                </Avatar>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuLabel>
-                <p className="text-sm font-medium text-gray-900">
-                  {session?.user.name ?? "User"}
-                </p>
-                <p className="text-xs text-gray-400">
-                  {session?.user.email ?? "user@example.com"}
-                </p>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem>Profile</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="text-red-500 focus:text-red-600"
-                onClick={handleSignout}
-              >
-                Logout
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              className="h-9 w-9 rounded-full p-0 focus-visible:ring-blue-500"
+            >
+              <Avatar className="h-8 w-8">
+                <AvatarImage
+                  src={session?.user.image ?? undefined}
+                  alt={session?.user.name ?? "User"}
+                />
+                <AvatarFallback className="bg-blue-100 text-blue-600 text-xs font-semibold">
+                  {session?.user.name ? initials(session.user.name) : "?"}
+                </AvatarFallback>
+              </Avatar>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuLabel>
+              <p className="text-sm font-medium text-gray-900">
+                {session?.user.name ?? "User"}
+              </p>
+              <p className="text-xs text-gray-400">
+                {session?.user.email ?? "user@example.com"}
+              </p>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>Profile</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="text-red-500 focus:text-red-600"
+              onClick={handleSignout}
+            >
+              Logout
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );
